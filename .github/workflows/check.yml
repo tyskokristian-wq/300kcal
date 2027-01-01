@@ -27,25 +27,26 @@ jobs:
           sleep 20; adb install 300kcal.apk; adb logcat -c
           adb shell am start -W -n lt.cardio.kcal300/.MainActivity
           sleep 25; adb exec-out screencap -p > shots/1.png
-          tap() { adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb pull -q /sdcard/u.xml u.xml; python3 - "$1" <<'PY' | xargs -r adb shell input tap
-          import re,sys
-          for n in re.findall(r'<node [^>]*>',open('u.xml').read()):
-              b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
-              if re.search(r'(text|content-desc)="[^"]*'+sys.argv[1],n) and b:
-                  x,y,X,Y=map(int,b.groups()); print((x+X)//2,(y+Y)//2); break
-          PY
-          }
-          tap 'Начать тренировку'; sleep 20; adb exec-out screencap -p > shots/2.png
+          # нажатие по центру экрана на высоте N dp от нижнего края
+          D=$(adb shell wm density | grep -oE '[0-9]+' | tail -1); W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+          tap() { adb shell input tap $((${W%x*}/2)) $((${W#*x}-$1*D/160)); }
+          tap 78; sleep 20; adb exec-out screencap -p > shots/2.png
           # «Поделиться» ссылкой: ролик должен попасть в список
           adb shell svc wifi disable; adb shell svc data disable
           adb shell am force-stop lt.cardio.kcal300; sleep 2
           adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://vkvideo.ru/video-1_2" -n lt.cardio.kcal300/.MainActivity
           sleep 20; adb exec-out screencap -p > shots/3.png
           # без сети: видео не загрузится, но половины экрана должны встать на место
-          adb shell input keyevent BACK; sleep 2; tap 'Продолжить с'; sleep 20; adb exec-out screencap -p > shots/4.png
+          adb shell input keyevent BACK; sleep 2; tap 140; sleep 20; adb exec-out screencap -p > shots/4.png
           adb shell dumpsys window | grep -E 'mCurrentFocus|KEEP_SCREEN_ON' | head -4 || true
           adb logcat -d | grep -iE 'chromium|FATAL|AndroidRuntime' | tail -20 || true
           adb shell pidof lt.cardio.kcal300
+      - name: Снимки экрана
+        if: always()
+        run: |
+          command -v convert > /dev/null || sudo apt-get install -y -qq imagemagick > /dev/null
+          convert shots/*.png -resize 400x +append -quality 72 all.jpg; ls -l shots all.jpg
+          echo SHOT; base64 -w 200 all.jpg; echo ENDSHOT
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: shots, path: shots }
