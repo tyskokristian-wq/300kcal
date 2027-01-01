@@ -1,0 +1,37 @@
+name: APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: apk
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      # одна и та же подпись, чтобы новая версия ставилась поверх старой
+      - uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: debug-keystore }
+      - name: Шрифты Sofia Sans (лицензия OFL)
+        continue-on-error: true
+        run: |
+          B=https://raw.githubusercontent.com/google/fonts/main/ofl
+          mkdir -p web/fonts
+          curl -fsSL "$B/sofiasansextracondensed/SofiaSansExtraCondensed%5Bwght%5D.ttf" -o web/fonts/SofiaSansExtraCondensed.ttf
+          curl -fsSL "$B/sofiasans/SofiaSans%5Bwght%5D.ttf" -o web/fonts/SofiaSans.ttf
+          curl -fsSL "$B/sofiasans/OFL.txt" -o web/fonts/OFL.txt
+      - name: Сборка
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk 300kcal.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose 300kcal.apk
+          unzip -l 300kcal.apk
+      - name: Выложить в Releases
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "v1.$GITHUB_RUN_NUMBER" 300kcal.apk --target "$GITHUB_SHA" --title "300 ккал 1.$GITHUB_RUN_NUMBER" --notes "Скачай 300kcal.apk на телефон с Android 10 или новее и открой файл."

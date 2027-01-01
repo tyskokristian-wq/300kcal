@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">300 ккал</string>
+    <color name="blue">#2145E0</color>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/blue</item>
+        <item name="android:statusBarColor">@color/blue</item>
+        <item name="android:navigationBarColor">#1A38C2</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

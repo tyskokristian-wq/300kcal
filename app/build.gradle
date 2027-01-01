@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'lt.cardio.kcal300'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'lt.cardio.kcal300'
+        minSdk 29
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.$versionCode"
+    }
+    // вся тренировка лежит в папке web
+    sourceSets { main { assets.srcDirs = ['../web'] } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    // для установки вручную хватает отладочной подписи; для Google Play нужен свой ключ
+    buildTypes { release { signingConfig signingConfigs.debug } }
+    lint { checkReleaseBuilds false }
+}
