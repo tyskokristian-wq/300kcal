@@ -30,12 +30,17 @@ header{display:flex;align-items:center;gap:6px;padding:6px 8px 0 16px}
 #load{font-weight:600}
 .panel{position:relative;padding:0 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--fl) 30px);padding-top:30px;max-width:560px;width:100%;margin:0 auto;transition:--fl .3s}
 body:not([data-mode=start]) #home,body:not([data-mode=work],[data-mode=rest]) #play-panel,body:not([data-mode=done]) #done{display:none}
+#tv,body:not(.app) #tvb,body:not(.app) .tvl,body[data-mode=start] #tvb,body[data-mode=done] #tvb{display:none}#tvb[aria-pressed=true]{background:color-mix(in srgb,var(--ink) 18%,transparent);border-radius:14px}
+#tv{background:#000;color:#fff}#scr{position:relative;flex:1}#scr p{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#c9c9d2}#scr iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.tvc{display:flex;gap:8px;padding:6px 12px}.tvc button{flex:1;min-height:44px;border-radius:14px;background:#fff2;font-size:16px}
 body[data-mode=start] #bars,body[data-mode=done] #bars{visibility:hidden}
 </style>
 <canvas id="cv" aria-label="Тренер показывает упражнение" role="img"></canvas>
 <main>
+<div id="tv"><div id="scr"><p>Загружаю видео из VK. Если не открывается, проверь интернет.</p></div><div class="tvc"><button id="tvnext">Другое видео</button><button id="tvx">Убрать</button></div></div>
 <header><div id="bars" aria-hidden="true"></div>
 <button class="ic" data-list aria-label="Программа тренировки"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></button>
+<button class="ic" id="tvb" aria-pressed="false" aria-label="Видео на пол-экрана"><svg viewBox="0 0 24 24"><path d="M3.5 6.5h17v11.5h-17zM8.5 21h7"/><path d="M10.3 9.6v5.3l4.4-2.650z" fill="currentColor"/></svg></button>
 <button class="ic" id="snd" aria-pressed="true" aria-label="Выключить звук"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.500V5.500L7.5 9.500z" fill="currentColor"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.500a8 8 0 0 1 0 11"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
 </header>
 <div id="stage"><span id="load">Загружаю тренера…</span></div>
@@ -46,12 +51,15 @@ body[data-mode=start] #bars,body[data-mode=done] #bars{visibility:hidden}
 .kg{display:flex;align-items:center;gap:4px;margin-bottom:14px}.kg .n{font-size:30px;min-width:74px;text-align:center}.kg button{width:48px;border-radius:14px;background:color-mix(in srgb,var(--ink) 16%,transparent);font-size:26px}
 .kg output{margin-left:auto;font-size:34px;font-weight:800}
 .cta{display:block;width:100%;min-height:60px;border-radius:18px;background:var(--btn);color:var(--bink);font-size:20px}
+.tvl{display:flex;align-items:center;gap:12px;margin-bottom:14px}#tvrow{flex:1;text-align:left;padding:0;line-height:1.25}#tvrow small{display:block;font-weight:400;font-size:14px;color:var(--soft)}
+#tvsw{flex:none;width:60px;min-height:48px;padding:0;display:grid;place-items:center}#tvsw i{width:56px;height:32px;border-radius:16px;background:color-mix(in srgb,var(--ink) 24%,transparent);display:block;position:relative}#tvsw i::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}#tvsw[aria-checked=true] i{background:#ffcf33}#tvsw[aria-checked=true] i::after{transform:translateX(24px);background:#14184a}
 #cont{margin-bottom:10px}#cont:not([hidden])+.cta{background:none;box-shadow:inset 0 0 0 2px var(--ink);color:var(--ink);min-height:52px;font-size:17px}
 </style>
 <section class="panel" id="home">
 <h1>Кардио на 50 минут</h1>
 <p>21 упражнение на всё тело, по 2–3 подхода. Отдых 15 секунд, каждые 10 минут — 30. Нужны только пол и стул.</p>
 <div class="kg"><button id="minus" aria-label="Меньше вес">−</button><span class="n" id="kg">50 кг</span><button id="plus" aria-label="Больше вес">+</button><output class="n" id="est">≈ 313 ккал</output></div>
+<div class="tvl"><button id="tvrow">Видео А4 на пол-экрана<small id="tvn"></small></button><button id="tvsw" role="switch" aria-checked="false" aria-label="Видео на пол-экрана"><i></i></button></div>
 <button class="cta" id="cont" hidden>Продолжить</button>
 <button class="cta" id="go">Начать тренировку</button>
 </section>
@@ -69,6 +77,14 @@ dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16p
 #done h2{font-size:clamp(40px,12vw,56px)}#done .n.big{font-size:clamp(96px,32vw,150px);line-height:.85;margin-top:8px}#ft{font-size:20px;font-weight:700;margin-bottom:6px}#done p:not(.n,#ft){color:var(--soft);margin-bottom:16px}
 @media (max-height:640px){#tip{display:none}dl{margin:10px 0 6px}.ctl button{min-height:50px}#num{font-size:84px}[data-mode=rest] dl div:first-child dd{font-size:56px}}
 @media (min-width:640px) and (min-aspect-ratio:1/1){main{grid-template-columns:minmax(0,1.250fr) minmax(300px,1fr);grid-template-rows:auto minmax(0,1fr)}header{grid-column:1/-1}.panel{background:none;align-self:center;padding-right:28px}body[data-mode] dl{grid-template-columns:repeat(2,minmax(0,1fr))}dd{font-size:34px}}
+[data-tv=on] #cv{top:50%;height:50%}
+body[data-tv=on] main{grid-template:"tv tv" 50% "hd hd" auto "st pn" minmax(0,1fr)/minmax(0,40fr) minmax(0,60fr)}
+[data-tv=on] #tv{display:flex;flex-direction:column;grid-area:tv}[data-tv=on] header{grid-area:hd;padding-top:2px}[data-tv=on] #stage{grid-area:st}
+[data-tv=on] #play-panel{grid-area:pn;background:none;padding:0 14px calc(8px + env(safe-area-inset-bottom)) 0;display:flex;flex-direction:column;justify-content:space-evenly;align-self:stretch}
+[data-tv=on] #ttl{font-size:27px}[data-tv=on] #num{font-size:76px}[data-tv=on] #tip,[data-tv=on] #dim{display:none}[data-tv=on] #sub{font-size:14px}
+body[data-tv=on] dl{grid-template-columns:repeat(2,minmax(0,1fr));margin:4px 0;gap:4px 10px}body[data-tv=on] dd{font-size:30px}[data-tv=on] .ctl button{min-height:48px;border-radius:14px}[data-tv=on] .ctl{gap:8px}
+body[data-mode=rest][data-tv=on] dl div:first-child{grid-column:auto;flex-direction:column-reverse;justify-content:flex-start;align-items:stretch;gap:0}body[data-mode=rest][data-tv=on] dl div:first-child dd{font-size:42px;line-height:.9}body[data-mode=rest][data-tv=on] dl div:first-child dt{font-size:14px;font-weight:700}
+@media (min-width:640px) and (min-aspect-ratio:1/1){[data-tv=on] #cv{top:0;height:100%;left:50%;width:50%}body[data-tv=on] main{grid-template:"tv hd hd" auto "tv st pn" minmax(0,1fr)/50% minmax(0,1fr) minmax(0,1.3fr)}}
 </style>
 <section class="panel" id="play-panel">
 <div class="top"><div><h2 id="ttl"></h2><p id="sub"></p><p id="tip"></p></div><div class="n" id="num" role="timer"></div></div>
@@ -89,6 +105,15 @@ dialog{border:0;padding:0;width:min(560px,100%);max-width:100%;max-height:86%;ma
 <dialog id="list" aria-label="Программа"><div class="dh"><h2>Программа</h2><button class="ic" id="close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <div id="plan"></div>
 <p class="src">Калории — оценка по весу и интенсивности упражнений (Compendium of Physical Activities, 2024) при бодром темпе. Реальный расход может заметно отличаться. Остановись, если кружится голова или болит в груди.</p></dialog>
+<style>
+#vids .in{padding:0 20px calc(20px + env(safe-area-inset-bottom));display:grid;gap:12px}#vids ol{padding-left:22px}#vids li{display:list-item;border:0;padding:3px 0}#vids textarea{width:100%;min-height:96px;border:2px solid #c5cbea;border-radius:14px;padding:12px;font:16px/1.4 "Sofia Sans",system-ui,sans-serif;color:#14184a;background:#fff;resize:vertical}#vids textarea:focus-visible{outline:3px solid #2145e0;outline-offset:1px}
+#vids .cta{background:#2145e0;color:#fff;min-height:54px}#vids a{display:grid;place-items:center;text-decoration:none;font-weight:700;border-radius:18px}#vids a.cta{background:#e8ecff;color:#1a38c2}#clr{color:#b3261e;justify-self:start;min-height:44px;padding:0}#res{font-weight:700;color:#1a38c2}#res:empty{display:none}
+</style>
+<dialog id="vids" aria-label="Ролики"><div class="dh"><h2>Видео А4</h2><button class="ic" id="vx" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="in"><ol><li>Открой страницу А4 в VK Видео.</li><li>У ролика нажми «Поделиться» и выбери «300 ккал».</li><li>Добавь несколько, приложение будет включать случайный.</li></ol>
+<a class="cta" href="https://vkvideo.ru/">Открыть VK Видео</a>
+<label for="links">Или вставь ссылки сюда, можно сразу много</label><textarea id="links" placeholder="https://vkvideo.ru/video-…" autocapitalize="off" spellcheck="false"></textarea>
+<p id="res" role="status"></p><button class="cta" id="add">Добавить</button><p id="cnt"></p><button id="clr" hidden>Удалить все ролики</button></div></dialog>
 <script src="model.js"></script>
 <script src="engine.js"></script>
 <script src="moves.js"></script>

@@ -17,17 +17,12 @@ jobs:
       # одна и та же подпись, чтобы новая версия ставилась поверх старой
       - uses: actions/cache@v4
         with: { path: ~/.android/debug.keystore, key: debug-keystore }
-      - name: Шрифты Sofia Sans (лицензия OFL)
-        continue-on-error: true
-        run: |
-          B=https://raw.githubusercontent.com/google/fonts/main/ofl
-          mkdir -p web/fonts
-          curl -fsSL "$B/sofiasansextracondensed/SofiaSansExtraCondensed%5Bwght%5D.ttf" -o web/fonts/SofiaSansExtraCondensed.ttf
-          curl -fsSL "$B/sofiasans/SofiaSans%5Bwght%5D.ttf" -o web/fonts/SofiaSans.ttf
-          curl -fsSL "$B/sofiasans/OFL.txt" -o web/fonts/OFL.txt
       - name: Сборка
+        env: { ANDROID_USER_HOME: /home/runner/.android }
         run: |
-          ./gradlew --no-daemon assembleRelease
+          mkdir -p "$ANDROID_USER_HOME"
+          # сервер библиотек иногда отвечает «слишком много запросов», поэтому три попытки
+          for i in 1 2 3; do ./gradlew --no-daemon assembleRelease && break; [ $i = 3 ] && exit 1; sleep 45; done
           cp app/build/outputs/apk/release/app-release.apk 300kcal.apk
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose 300kcal.apk
           unzip -l 300kcal.apk
@@ -56,8 +51,22 @@ jobs:
           sleep 20; adb install 300kcal.apk; adb logcat -c
           adb shell am start -W -n lt.cardio.kcal300/.MainActivity
           mkdir shots; sleep 25; adb exec-out screencap -p > shots/1.png
-          W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); X=$((${W%x*}/2)); H=${W#*x}
-          adb shell input tap $X $((H*93/100)); sleep 25; adb exec-out screencap -p > shots/2.png
+          tap() { adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb pull -q /sdcard/u.xml u.xml; python3 - "$1" <<'PY' | xargs -r adb shell input tap
+          import re,sys
+          for n in re.findall(r'<node [^>]*>',open('u.xml').read()):
+              b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
+              if re.search(r'(text|content-desc)="[^"]*'+sys.argv[1],n) and b:
+                  x,y,X,Y=map(int,b.groups()); print((x+X)//2,(y+Y)//2); break
+          PY
+          }
+          tap 'Начать тренировку'; sleep 20; adb exec-out screencap -p > shots/2.png
+          # «Поделиться» ссылкой: ролик должен попасть в список
+          adb shell svc wifi disable; adb shell svc data disable
+          adb shell am force-stop lt.cardio.kcal300; sleep 2
+          adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://vkvideo.ru/video-1_2" -n lt.cardio.kcal300/.MainActivity
+          sleep 20; adb exec-out screencap -p > shots/3.png
+          # без сети: видео не загрузится, но половины экрана должны встать на место
+          adb shell input keyevent BACK; sleep 2; tap 'Продолжить с'; sleep 20; adb exec-out screencap -p > shots/4.png
           adb shell dumpsys window | grep -E 'mCurrentFocus|KEEP_SCREEN_ON' | head -4 || true
           adb logcat -d | grep -iE 'chromium|FATAL|AndroidRuntime' | tail -20 || true
           adb shell pidof lt.cardio.kcal300

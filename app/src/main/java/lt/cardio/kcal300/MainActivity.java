@@ -1,6 +1,8 @@
 package lt.cardio.kcal300;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Color;
 import android.media.AudioManager;
 import android.os.Bundle;
@@ -9,15 +11,24 @@ import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONObject;
+
+import java.io.IOException;
 import java.util.Locale;
 
 /** Показывает тренировку из папки web и даёт ей голос, яркий экран и цвет системных панелей. */
 public class MainActivity extends Activity {
+    /** Страница живёт по этому адресу, но файлы берутся из самого приложения. Плеерам видео нужен обычный https-адрес. */
+    private static final String HOST = "lt.cardio.kcal300";
+
     private WebView web;
+    private String shared;
+    private boolean ready;
     private TextToSpeech tts;
     private volatile boolean voice;
 
@@ -42,12 +53,62 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                return true; // внешние страницы внутри приложения не открываем
+                if (!r.isForMainFrame()) return false;
+                if (r.hasGesture() && "https".equals(r.getUrl().getScheme())) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl()));
+                    } catch (ActivityNotFoundException ignored) {
+                    }
+                }
+                return true; // внешние страницы открываются в браузере, а не поверх тренировки
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return HOST.equals(r.getUrl().getHost()) ? asset(r.getUrl().getPath()) : null;
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                ready = true;
+                passShared();
             }
         });
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
         setContentView(web);
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl("https://" + HOST + "/index.html");
+        takeShared(getIntent());
+    }
+
+    private WebResourceResponse asset(String path) {
+        String name = path == null || path.length() < 2 ? "index.html" : path.substring(1);
+        String type = name.endsWith(".html") ? "text/html" : name.endsWith(".js") ? "text/javascript"
+                : name.endsWith(".ttf") ? "font/ttf" : "application/octet-stream";
+        try {
+            return new WebResourceResponse(type, "utf-8", getAssets().open(name));
+        } catch (IOException e) {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, null);
+        }
+    }
+
+    /** Ссылка на ролик, присланная из VK или браузера через «Поделиться». */
+    private void takeShared(Intent i) {
+        if (i == null || !Intent.ACTION_SEND.equals(i.getAction())) return;
+        shared = i.getStringExtra(Intent.EXTRA_TEXT);
+        i.setAction(Intent.ACTION_MAIN);
+        passShared();
+    }
+
+    private void passShared() {
+        if (!ready || shared == null) return;
+        web.evaluateJavascript("addVideos(" + JSONObject.quote(shared) + ")", null);
+        shared = null;
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        takeShared(i);
     }
 
     @Override

@@ -46,8 +46,8 @@ const segAt=t=>{for(let i=0;i<SEG.length;i++)if(t<SEG[i].t1)return i;return SEG.
 // ---------- Состояние ----------
 const $=id=>document.getElementById(id), root=document.body;
 const KEY='cardio50';
-const S={mode:'start',t:0,burn:0,kg:50,prep:0,snd:true};   // start | prep | run | pause | done
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({t:S.t,burn:S.burn,kg:S.kg,snd:S.snd,at:Date.now(),on:S.mode!=='start'&&S.mode!=='done'}))}catch{}};
+const S={mode:'start',t:0,burn:0,kg:50,prep:0,snd:true,tv:false,vids:[]};   // start | prep | run | pause | done
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({t:S.t,burn:S.burn,kg:S.kg,snd:S.snd,tv:S.tv,vids:S.vids,at:Date.now(),on:S.mode!=='start'&&S.mode!=='done'}))}catch{}};
 const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const sets=(a,b)=>`подход ${a} из ${b}`;
 
@@ -56,7 +56,7 @@ let ac=null;
 const beep=(f,d=.12,v=.25,w=0)=>{if(!S.snd||!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+w;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.02)};
 // в приложении для Android голос и яркость экрана даёт сама система (см. MainActivity)
 const APP=window.AndroidApp;
-const say=x=>{if(!S.snd)return;if(APP)return APP.say(x);if(!('speechSynthesis'in window))return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(x);u.lang='ru-RU';u.rate=1.05;speechSynthesis.speak(u)}catch{}};
+const say=x=>{if(!S.snd)return;tvQuiet();if(APP)return APP.say(x);if(!('speechSynthesis'in window))return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(x);u.lang='ru-RU';u.rate=1.05;speechSynthesis.speak(u)}catch{}};
 // ---------- Экран не гаснет ----------
 let lock=null;
 const awake=async()=>{if(APP){APP.awake(true);$('dim').hidden=true;return}let ok=false;try{if('wakeLock'in navigator){lock=await navigator.wakeLock.request('screen');ok=true}}catch{}$('dim').hidden=ok};
@@ -65,7 +65,7 @@ const sleep=()=>{if(APP)return APP.awake(false);try{lock&&lock.release()}catch{}
 // ---------- Управление ----------
 function begin(resume){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}
   if(!resume){S.t=0;S.burn=0}S.mode='prep';S.prep=5;awake();say('Приготовься');cue=-1;paint()}
-function toggle(){if(S.mode==='run'){S.mode='pause';say('Пауза');sleep()}else if(S.mode==='pause'){S.mode='run';awake()}else if(S.mode==='prep'){S.prep=0}save();paint()}
+function toggle(){if(S.mode==='run'){S.mode='pause';tvCall('pause');say('Пауза');sleep()}else if(S.mode==='pause'){S.mode='run';tvCall('play');awake()}else if(S.mode==='prep'){S.prep=0}save();paint()}
 function skip(d){if(!['run','pause','prep'].includes(S.mode))return;const i=segAt(S.t),s=SEG[i];
   if(d>0){if(i===SEG.length-1)return finish();S.t=s.t1+.001}else S.t=(S.t-s.t0>3||!i)?s.t0:SEG[i-1].t0;cue=-1;save();paint()}
 function finish(){S.mode='done';S.t=Math.min(S.t,TOTAL);sleep();beep(660,.2);beep(880,.2,.25,.18);beep(1320,.5,.25,.36);say(`Тренировка закончена. Сожжено примерно ${Math.round(S.burn)} килокалорий`);save();paint()}
@@ -81,6 +81,25 @@ function advance(dt){
   if(c!==cue){if(c<=3&&c>0)beep(523);if(s.k==='rest'&&c===8&&s.next.set===1)say('Дальше: '+EX[s.next.id].n);cue=c}
 }
 
+// ---------- Видео на пол-экрана: случайные ролики VK, ссылки добавляет сам человек ----------
+// плеер: https://dev.vk.ru/ru/widgets/video
+const TV={f:null,p:null,bag:[],bad:0,api:null,q:0};
+const vkApi=()=>TV.api||(TV.api=new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://vk.ru/js/api/videoplayer.js';e.onload=()=>ok(window.VK);e.onerror=()=>{TV.api=null;no()};document.head.append(e)}));
+function tvNext(){
+  if(!TV.bag.length){TV.bag=[...S.vids];for(let i=TV.bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[TV.bag[i],TV.bag[j]]=[TV.bag[j],TV.bag[i]]}}
+  const[o,id]=TV.bag.pop().split('_'),f=document.createElement('iframe');f.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';f.title='Видео';
+  f.src=`https://vk.ru/video_ext.php?oid=${o}&id=${id}&hd=2&autoplay=1&js_api=1`;TV.f&&TV.f.remove();TV.f=f;TV.p=null;$('scr').append(f);
+  vkApi().then(VK=>{if(TV.f!==f)return;const pl=VK.VideoPlayer(f),E=VK.VideoPlayer.Events||{};TV.p=pl;
+    pl.on(E.STARTED||'started',()=>{TV.bad=0});pl.on(E.ENDED||'ended',()=>{if(TV.f===f)tvNext()});pl.on(E.ERROR||'error',()=>{if(TV.f===f&&++TV.bad<4)tvNext()})}).catch(()=>{})}
+const tvCall=(m,...a)=>{try{TV.p&&TV.p[m]&&TV.p[m](...a)}catch{}};
+const tvQuiet=()=>{if(!TV.p)return;tvCall('setVolume',.3);clearTimeout(TV.q);TV.q=setTimeout(()=>tvCall('setVolume',1),3500)};   // голос тренера слышно поверх ролика
+function tvSync(){const on=S.tv&&S.vids.length>0&&['prep','run','pause'].includes(S.mode);if(on===!!TV.f)return;root.dataset.tv=on?'on':'off';$('tvb').setAttribute('aria-pressed',on);
+  if(on){TV.bad=0;tvNext()}else{TV.f.remove();TV.f=TV.p=null}}
+function tvUI(){const n=S.vids.length;$('tvsw').setAttribute('aria-checked',S.tv);$('tvn').textContent=n?`Роликов: ${n}. Нажми, чтобы изменить`:'Нажми и добавь ролики из VK Видео';$('cnt').textContent=n?`Добавлено роликов: ${n}`:'Пока ничего не добавлено';$('clr').hidden=!n}
+function addVideos(t){const was=S.vids.length;for(const m of String(t).matchAll(/(?:video|clip)(-?\d+)_(\d+)/g)){const v=m[1]+'_'+m[2];if(!S.vids.includes(v)){S.vids.push(v);TV.bag=[]}}
+  const k=S.vids.length-was;if(k)S.tv=true;tvUI();save();paint();return k}
+window.addVideos=t=>{const k=addVideos(t);$('res').textContent=k?'Ролик добавлен':'В этой ссылке нет ролика VK или он уже добавлен';if(!$('vids').open)$('vids').showModal()};
+
 // ---------- Отрисовка текста ----------
 const tx=(id,v)=>{const e=$(id);if(e.textContent!==v)e.textContent=v};
 function paint(){
@@ -90,13 +109,14 @@ function paint(){
   const pct=S.t/TOTAL*100;
   PLAN.forEach((_,b)=>{const g=SEG.filter(x=>x.b===b),a=g[0].t0,z=g[g.length-1].t1;$('bar'+b).style.width=Math.max(0,Math.min(1,(S.t-a)/(z-a)))*100+'%'});
   tx('kcal',String(Math.round(S.burn)));tx('past',fmt(S.t));tx('left',fmt(TOTAL-S.t));tx('pct',Math.floor(pct+1e-6)+'%');
+  if(m==='start'||m==='done')tvSync();
   if(m==='start'){const k=Math.round(UNITS*KCAL(S.kg));tx('kg',S.kg+' кг');tx('est','≈ '+k+' ккал');return}
   if(m==='done'){tx('fk',String(Math.round(S.burn)));tx('ft',`ккал примерно за ${fmt(S.t)}`);return}
   const e=s.k==='work'?s:s.next;
   if(m==='prep'){tx('ttl','Приготовься');tx('sub',`Первое: ${EX[e.id].n}`);if(S.t>0)tx('sub',`Дальше: ${EX[e.id].n}`);tx('num',String(Math.max(1,Math.ceil(S.prep))));tx('tip',e.id==='step'||e.id==='dips'?'Поставь стул спинкой к стене':'Встань так, чтобы видеть экран')}
   else if(s.k==='work'){tx('ttl',EX[e.id].n);tx('sub',sets(e.set,e.sets)+' · '+EX[e.id].m);tx('num',String(Math.ceil(s.t1-S.t)));tx('tip',EX[e.id].c)}
   else{const ch=EX[e.id].chair&&e.set===1;tx('ttl',s.long?'Большой отдых':'Отдых');tx('sub',`Дальше: ${EX[e.id].n}, ${sets(e.set,e.sets)}`);tx('num',String(Math.ceil(s.t1-S.t)));tx('tip',ch?'Поставь стул спинкой к стене':s.long?'Стой, ходи, пей воду':'Дыши глубоко')}
-  $('play').setAttribute('aria-label',m==='pause'?'Продолжить':'Пауза');
+  $('play').setAttribute('aria-label',m==='pause'?'Продолжить':'Пауза');tvSync();
 }
 
 // ---------- 3D ----------
@@ -136,20 +156,25 @@ const snd=()=>{$('snd').setAttribute('aria-pressed',S.snd);$('snd').setAttribute
 $('snd').onclick=()=>{S.snd=!S.snd;if(!S.snd)APP?APP.hush():window.speechSynthesis?.cancel();snd();save()};
 const kg=d=>{S.kg=Math.max(35,Math.min(150,S.kg+d));save();paint()};$('minus').onclick=()=>kg(-1);$('plus').onclick=()=>kg(1);
 const dlg=$('list');for(const b of document.querySelectorAll('[data-list]'))b.onclick=()=>dlg.showModal();$('close').onclick=()=>dlg.close();dlg.onclick=e=>{if(e.target===dlg)dlg.close()};
-addEventListener('keydown',e=>{if(dlg.open||e.target.closest('button'))return;if(e.code==='Space'){e.preventDefault();S.mode==='start'?begin(false):toggle()}if(e.code==='ArrowRight')skip(1);if(e.code==='ArrowLeft')skip(-1)});
+addEventListener('keydown',e=>{if(dlg.open||vd.open||e.target.closest('button,textarea'))return;if(e.code==='Space'){e.preventDefault();S.mode==='start'?begin(false):toggle()}if(e.code==='ArrowRight')skip(1);if(e.code==='ArrowLeft')skip(-1)});
+if(APP)root.classList.add('app');const vd=$('vids'),openV=()=>{$('res').textContent='';tvUI();vd.showModal()};
+$('tvrow').onclick=openV;$('vx').onclick=()=>vd.close();vd.onclick=e=>{if(e.target===vd)vd.close()};
+const flip=()=>{if(!S.vids.length)return openV();S.tv=!S.tv;tvUI();save();paint()};$('tvsw').onclick=flip;$('tvb').onclick=flip;$('tvx').onclick=flip;$('tvnext').onclick=()=>{TV.bad=0;tvNext()};
+$('add').onclick=()=>{const k=addVideos($('links').value);$('res').textContent=k?`Добавлено: ${k}`:'Не нашёл здесь новых ссылок на ролики VK';if(k)$('links').value=''};
+$('clr').onclick=()=>{S.vids=[];S.tv=false;TV.bag=[];tvUI();save();paint()};
 const st=$('stage');st.onpointerdown=e=>{drag=[e.clientX,spin];st.setPointerCapture(e.pointerId)};st.onpointermove=e=>{if(drag)spin=drag[1]-(e.clientX-drag[0])*.6};st.onpointerup=st.onpointercancel=()=>drag=null;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.mode==='run')awake();else if(document.hidden)save()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.mode==='run')awake();else if(document.hidden){tvCall('pause');save()}});
 const ro=new ResizeObserver(measure);ro.observe(cv);ro.observe($('stage'));
 
 function start(d){
   let o=null;try{o=JSON.parse(localStorage.getItem(KEY)||'null')}catch{}
   if(d&&d.t!=null)o={...d,on:d.mode!=='start'&&d.mode!=='done',at:Date.now()};
-  if(o){S.kg=+o.kg||50;S.snd=o.snd!==false;if(o.on&&o.t>5&&Date.now()-o.at<6*36e5){S.t=Math.min(+o.t,TOTAL-1);S.burn=+o.burn||0;$('cont').hidden=false;$('cont').textContent='Продолжить с '+fmt(S.t)}}
-  snd();paint();
+  if(o){S.kg=+o.kg||50;S.snd=o.snd!==false;S.vids=(Array.isArray(o.vids)?o.vids:[]).filter(v=>/^-?\d+_\d+$/.test(v));S.tv=!!o.tv&&S.vids.length>0;if(o.on&&o.t>5&&Date.now()-o.at<6*36e5){S.t=Math.min(+o.t,TOTAL-1);S.burn=+o.burn||0;$('cont').hidden=false;$('cont').textContent='Продолжить с '+fmt(S.t)}}
+  snd();tvUI();paint();
   try{E=ENGINE(cv)}catch(e){console.error(e)}$('load').textContent=E?'':'На этом устройстве не работает 3D. Таймер и калории работают.';measure();requestAnimationFrame(frame)}
 window.claude?.hot?.snapshot?.(()=>({...S}));
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
 window.__app={S,SEG,TOTAL,UNITS,KCAL,EX,PLAN,advance,paint,segAt,unitsAt,skip,begin};
 // кнопка «Назад» на Android: закрыть список, иначе свернуть приложение
-window.appBack=()=>dlg.open?(dlg.close(),true):false;
+window.appBack=()=>{const d=document.querySelector('dialog[open]');if(d)d.close();return!!d};
 }
