@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17, cache: gradle }
       # одна и та же подпись, чтобы новая версия ставилась поверх старой
       - uses: actions/cache@v4
@@ -35,3 +35,32 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release create "v1.$GITHUB_RUN_NUMBER" 300kcal.apk --target "$GITHUB_SHA" --title "300 ккал 1.$GITHUB_RUN_NUMBER" --notes "Скачай 300kcal.apk на телефон с Android 10 или новее и открой файл."
+
+  # ставит свежий APK на виртуальный Android, запускает тренировку и сохраняет снимки экрана
+  check:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Запуск на Android 14
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          gh release download "v1.$GITHUB_RUN_NUMBER" -p 300kcal.apk
+          sudo chmod 666 /dev/kvm
+          S="$ANDROID_HOME"; export PATH="$S/cmdline-tools/latest/bin:$S/emulator:$S/platform-tools:$PATH"
+          I="system-images;android-34;google_apis;x86_64"
+          yes | sdkmanager emulator platform-tools "$I" > /dev/null
+          echo no | avdmanager create avd -n t -k "$I" -d pixel_6 > /dev/null
+          emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emu.txt 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 20; adb install 300kcal.apk; adb logcat -c
+          adb shell am start -W -n lt.cardio.kcal300/.MainActivity
+          mkdir shots; sleep 25; adb exec-out screencap -p > shots/1.png
+          W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); X=$((${W%x*}/2)); H=${W#*x}
+          adb shell input tap $X $((H*93/100)); sleep 25; adb exec-out screencap -p > shots/2.png
+          adb shell dumpsys window | grep -E 'mCurrentFocus|KEEP_SCREEN_ON' | head -4 || true
+          adb logcat -d | grep -iE 'chromium|FATAL|AndroidRuntime' | tail -20 || true
+          adb shell pidof lt.cardio.kcal300
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: shots }
