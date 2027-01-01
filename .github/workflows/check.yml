@@ -37,7 +37,7 @@ jobs:
           adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://vkvideo.ru/video-1_2" -n lt.cardio.kcal300/.MainActivity
           sleep 20; adb exec-out screencap -p > shots/3.png
           # без сети: видео не загрузится, но половины экрана должны встать на место
-          adb shell input keyevent BACK; sleep 2; tap 140; sleep 20; adb exec-out screencap -p > shots/4.png
+          adb shell input keyevent BACK; sleep 8; tap 128; sleep 25; adb exec-out screencap -p > shots/4.png
           adb shell dumpsys window | grep -E 'mCurrentFocus|KEEP_SCREEN_ON' | head -4 || true
           adb logcat -d | grep -iE 'chromium|FATAL|AndroidRuntime' | tail -20 || true
           adb shell pidof lt.cardio.kcal300
